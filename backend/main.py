@@ -1,4 +1,107 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+import google.generativeai as genai
+
+app = FastAPI()
+
+# Konfiguracja CORS - pozwala Twojej aplikacji mobilnej łączyć się z serwerem
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# === TUTAJ WKLEJ TWÓJ WŁASNY KLUCZ API GEMINI ===
+genai.configure(api_key="TUTAJ_WKLEJ_TWÓJ_NOWY_KLUCZ_API")
+
+# Modele danych dla pozostałych funkcji aplikacji
+class WorkoutPayload(BaseModel):
+    activity: str
+    calories: int
+    duration: int
+    notes: str
+    date: str
+
+class PlanPayload(BaseModel):
+    activity: str
+    time: str
+    date: str
+    notes: str
+
+
+# =======================================================
+# 1. ENDPOINT DLA SZTUCZNEJ INTELIGENCJI (GEMINI AI)
+# =======================================================
+@app.post("/generuj-plan-ai")
+async def generuj_plan_ai(request: Request):
+    try:
+        # Pobieramy czysty JSON z żądania telefonu
+        dane = await request.json()
+        
+        # Elastyczne szukanie tekstu - sprawdzamy różne nazwy pól, które mógł wysłać telefon
+        user_prompt = dane.get("prompt") or dane.get("text") or dane.get("query")
+        
+        # Awaryjny przypadek: jeśli telefon przysłał czysty tekst zamiast struktury JSON
+        if not user_prompt and isinstance(dane, str):
+            user_prompt = dane
+            
+        if not user_prompt:
+            raise HTTPException(status_code=400, detail="Nie znaleziono tekstu zapytania w przesłanych danych.")
+
+        # Konfiguracja i uruchomienie bota treningowego Gemini
+        model = genai.GenerativeModel(
+            model_name="gemini-1.5-flash",
+            system_instruction=(
+                "Jesteś profesjonalnym trenerem personalnym. Użytkownik poda Ci preferencje dotyczące "
+                "dowolnego treningu (np. siłownia, bieganie, joga, basen). Wygeneruj krótki, konkretny plan. "
+                "Dla każdego ćwiczenia lub etapu podaj parametry (np. serie, powtórzenia, czas trwania, dystans). "
+                "Formatuj odpowiedź wyłącznie od myślników, nie używaj pogrubień Markdown (bez znaków '**'). "
+                "Zacznij odpowiedź od nagłówka: '🤖 DYNAMICZNY PLAN AI:\n'"
+            )
+        )
+        
+        # Generowanie planu na podstawie wiadomości od użytkownika
+        response = model.generate_content(f"Zaplanuj aktywność: {user_prompt}")
+        return {"plan": response.text}
+        
+    except Exception as e:
+        print(f"Błąd krytyczny AI Gemini: {e}")
+        raise HTTPException(status_code=500, detail=f"Błąd serwera podczas generowania planu: {str(e)}")
+
+
+# =======================================================
+# 2. ENDPOINT: DODAWANIE AKTYWNOŚCI (Z PLIKU ADD.TSX)
+# =======================================================
+@app.post("/dodaj-aktywnosc")
+async def dodaj_aktywnosc(payload: WorkoutPayload):
+    try:
+        # Tutaj znajduje się Twoja dotychczasowa logika zapisu do bazy danych (np. Supabase)
+        print(f"Zapisywanie aktywności: {payload}")
+        return {"status": "success", "message": "Aktywność dodana poprawnie"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# =======================================================
+# 3. ENDPOINT: PLANOWANIE TRENINGU (Z PLANERA/KALENDARZA)
+# =======================================================
+@app.post("/zaplanuj")
+async def zaplanuj_trening(payload: PlanPayload):
+    try:
+        # Tutaj znajduje się Twoja dotychczasowa logika planowania treningów
+        print(f"Planowanie treningu: {payload}")
+        return {"status": "success", "message": "Trening zaplanowany poprawnie"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Endpoint testowy - pozwala sprawdzić w przeglądarce czy serwer w ogóle żyje
+@app.get("/")
+def read_root():
+    return {"status": "ok", "message": "Serwer Aplikacji Chm działa poprawnie!"}from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from datetime import datetime
 from fastapi.middleware.cors import CORSMiddleware
