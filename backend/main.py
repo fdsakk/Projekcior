@@ -1,12 +1,11 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from google import genai
-from google.genai import types
+import requests
 
 app = FastAPI()
 
-# Konfiguracja CORS - pozwala aplikacji mobilnej łączyć się z serwerem
+# Konfiguracja CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -15,7 +14,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Modele danych dla pozostałych funkcji Twojej aplikacji
+# === TUTAJ WKLEJ TWÓJ WŁASNY KLUCZ API GEMINI ===
+GEMINI_API_KEY = "AIzaSyBqmMExTrBc3ZfVhbr4wyDJmYphQwQRyoc"
+
 class WorkoutPayload(BaseModel):
     activity: str
     calories: int
@@ -31,15 +32,12 @@ class PlanPayload(BaseModel):
 
 
 # =======================================================
-# 1. ENDPOINT DLA NAJNOWSZEJ SZTUCZNEJ INTELIGENCJI (GEMINI AI)
+# 1. BEZBŁĘDNY ENDPOINT AI (BEZ UŻYCIA BIBLIOTEKI GOOGLE)
 # =======================================================
 @app.post("/generuj-plan-ai")
 async def generuj_plan_ai(request: Request):
     try:
-        # Pobieramy dane JSON z żądania telefonu
         dane = await request.json()
-        
-        # Elastyczne szukanie tekstu z aplikacji
         user_prompt = dane.get("prompt") or dane.get("text") or dane.get("query")
         
         if not user_prompt and isinstance(dane, str):
@@ -48,34 +46,43 @@ async def generuj_plan_ai(request: Request):
         if not user_prompt:
             raise HTTPException(status_code=400, detail="Nie znaleziono tekstu zapytania.")
 
-        # Inicjalizacja najnowszego klienta Google GenAI
-        # Klient automatycznie pobierze klucz API, który podasz w konfiguracji poniżej
-        client = genai.Client(api_key="AIzaSyBqmMExTrBc3ZfVhbr4wyDJmYphQwQRyoc")
+        # Bezpośrednie uderzenie do API Google przez adres URL (czysty HTTP REST)
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
         
-        # Wywołanie najnowszego modelu Gemini zgodnie z aktualną dokumentacją Google
-        response = client.models.generate_content(
-            model='gemini-1.5-flash',
-            contents=f"Zaplanuj aktywność: {user_prompt}",
-            config=types.GenerateContentConfig(
-                system_instruction=(
-                    "Jesteś profesjonalnym trenerem personalnym. Użytkownik poda Ci preferencje dotyczące "
-                    "dowolnego treningu (np. siłownia, bieganie, joga, basen). Wygeneruj krótki, konkretny plan. "
-                    "Dla każdego ćwiczenia lub etapu podaj parametry (np. serie, powtórzenia, czas trwania, dystans). "
-                    "Formatuj odpowiedź wyłącznie od myślników, nie używaj pogrubień Markdown (bez znaków '**'). "
-                    "Zacznij odpowiedź od nagłówka: '🤖 DYNAMICZNY PLAN AI:\n'"
-                )
-            )
+        instrukcja = (
+            "Jesteś profesjonalnym trenerem personalnym. Użytkownik poda Ci preferencje dotyczące "
+            "dowolnego treningu (np. siłownia, bieganie, joga, basen). Wygeneruj krótki, konkretny plan. "
+            "Dla każdego ćwiczenia lub etapu podaj parametry (np. serie, powtórzenia, czas trwania, dystans). "
+            "Formatuj odpowiedź wyłącznie od myślników, nie używaj pogrubień Markdown (bez znaków '**'). "
+            "Zacznij odpowiedź od nagłówka: '🤖 DYNAMICZNY PLAN AI:\n'"
         )
+
+        payload = {
+            "contents": [{
+                "parts": [{"text": f"{instrukcja}\n\nZaplanuj aktywność: {user_prompt}"}]
+            }]
+        }
+
+        # Wysyłamy żądanie
+        res = requests.post(url, json=payload)
         
-        return {"plan": response.text}
+        if res.status_code != 200:
+            print(f"Błąd API Gemini: {res.text}")
+            raise HTTPException(status_code=500, detail="Google Gemini zwrócił błąd połączenia.")
+
+        wynik = res.json()
+        # Wyciągamy wygenerowany tekst ze struktury odpowiedzi Google
+        wygenerowany_tekst = wynik['candidates'][0]['content']['parts'][0]['text']
+        
+        return {"plan": wygenerowany_tekst}
         
     except Exception as e:
-        print(f"Błąd krytyczny AI Gemini: {e}")
-        raise HTTPException(status_code=500, detail=f"Błąd serwera podczas generowania planu: {str(e)}")
+        print(f"Błąd krytyczny serwera: {e}")
+        raise HTTPException(status_code=500, detail=f"Błąd wewnętrzny serwera: {str(e)}")
 
 
 # =======================================================
-# 2. ENDPOINT: DODAWANIE AKTYWNOŚCI (Z PLIKU ADD.TSX)
+# 2. ENDPOINT: DODAWANIE AKTYWNOŚCI
 # =======================================================
 @app.post("/dodaj-aktywnosc")
 async def dodaj_aktywnosc(payload: WorkoutPayload):
@@ -87,7 +94,7 @@ async def dodaj_aktywnosc(payload: WorkoutPayload):
 
 
 # =======================================================
-# 3. ENDPOINT: PLANOWANIE TRENINGU (Z PLANERA/KALENDARZA)
+# 3. ENDPOINT: PLANOWANIE TRENINGU
 # =======================================================
 @app.post("/zaplanuj")
 async def zaplanuj_trening(payload: PlanPayload):
@@ -100,4 +107,4 @@ async def zaplanuj_trening(payload: PlanPayload):
 
 @app.get("/")
 def read_root():
-    return {"status": "ok", "message": "Serwer działa poprawnie na najnowszym Google GenAI!"}
+    return {"status": "ok", "message": "Serwer działa poprawnie na bezbibliotecznym HTTP!"}
