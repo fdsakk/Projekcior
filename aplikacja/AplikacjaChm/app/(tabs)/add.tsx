@@ -1,40 +1,53 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-
-import {
-  ActivityIndicator, Alert, Keyboard, KeyboardAvoidingView, Platform, SafeAreaView,
-  ScrollView, StyleSheet, Text, TextInput, TouchableOpacity,
-  TouchableWithoutFeedback, View
+import { 
+  ActivityIndicator, 
+  Alert, 
+  Keyboard, 
+  KeyboardAvoidingView, 
+  Platform, 
+  SafeAreaView, 
+  ScrollView, 
+  StyleSheet, 
+  Text, 
+  TextInput, 
+  TouchableOpacity, 
+  TouchableWithoutFeedback, 
+  View 
 } from 'react-native';
 
-const ACTIVITIES = ['Siłownia', 'Bieganie', 'Joga', 'Basen', 'Rower', 'Spacer', 'Crossfit']; 
+const ACTIVITIES = ['Siłownia', 'Bieganie', 'Joga', 'Basen', 'Rower', 'Spacer', 'Crossfit'];
 
-const API_URL = "https://projekcior.onrender.com"; 
+// TWÓJ NOWY ADRES GLOBALNY
+const API_URL = "https://projekcior.onrender.com";
 
-export default function AddWorkoutScreen() { 
-  const router = useRouter(); 
-    
-  const [form, setForm] = useState({ 
-    activity: '', 
-    calories: '', 
-    duration: '', 
-    notes: '', 
-    date: new Date() 
-  }); 
-    
-  const [showPicker, setShowPicker] = useState(false); 
-  const [sugs, setSugs] = useState<string[]>([]); 
+export default function PlanerScreen() {
+  const router = useRouter();
   
-  // Stan kontrolujący widoczność pól generujących trening
+  const [form, setForm] = useState({
+    activity: '',
+    time: '',
+    notes: '',
+    date: new Date()
+  });
+
+  const [showPicker, setShowPicker] = useState(false);
+  const [sugs, setSugs] = useState<string[]>([]);
+  
+  // Stany dla zintegrowanego modułu AI
   const [isAiPanelVisible, setIsAiPanelVisible] = useState(false);
-  // Stan przechowujący wpisane życzenia użytkownika dla AI
   const [userInput, setUserInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
 
-  const updateForm = (key: string, value: any) => setForm(f => ({ ...f, [key]: value })); 
+  const updateForm = (key: string, val: any) => setForm(prev => ({ ...prev, [key]: val }));
 
-  // Funkcja wysyłająca zapytanie bezpośrednio do backendu
+  const handleType = (text: string) => {
+    updateForm('activity', text);
+    setSugs(text.length > 0 ? ACTIVITIES.filter(a => a.toLowerCase().includes(text.toLowerCase())) : []);
+  };
+
+  // Funkcja obsługująca generowanie treningu przez AI
   const handleGenerateAiPlan = async () => {
     if (!userInput.trim()) {
       return Alert.alert("Błąd", "Wpisz, na co masz dzisiaj ochotę lub jaki masz cel!");
@@ -52,9 +65,9 @@ export default function AddWorkoutScreen() {
 
       if (res.ok) {
         const data = await res.json();
-        // Sukces: Automatycznie uzupełniamy pole notatek w formularzu głównym
+        // Wrzucamy gotowy plan bezpośrednio w pole NOTATKI formularza
         updateForm('notes', data.plan);
-        Alert.alert("Sukces", "AI ułożyło trening i zapisało go w polu 'Notatki' powyżej!");
+        Alert.alert("Sukces", "AI ułożyło trening i zapisało go w polu 'NOTATKI' powyżej!");
       } else {
         Alert.alert("Błąd", "Sztuczna inteligencja jest zajęta. Spróbuj ponownie.");
       }
@@ -65,209 +78,189 @@ export default function AddWorkoutScreen() {
     }
   };
 
-  const handleAdd = async () => { 
-    const { activity, calories, duration, notes, date } = form; 
-      
-    if (!activity || !calories || !duration) { 
-      return Alert.alert("Błąd", "Wypełnij wszystkie pola!"); 
-    } 
-
-    const payload = { 
-      activity, 
-      calories: parseInt(calories), 
-      duration: parseInt(duration), 
-      notes, 
-      date: date.toISOString().split('T')[0] 
-    }; 
-
-    try { 
-      const res = await fetch(`${API_URL}/dodaj-aktywnosc`, { 
-        method: 'POST', 
-        headers: { 'Content-Type': 'application/json' }, 
-        body: JSON.stringify(payload), 
-      }); 
-
-      if (res.ok) { 
-        Alert.alert("Sukces", "Trening zapisany!", [ 
-          { text: "OK", onPress: () => router.push({ pathname: "/workoutdet", params: { ...payload, isDone: "true" } }) } 
-        ]); 
-      } else { 
-        Alert.alert("Błąd", "Serwer zwrócił błąd."); 
-      } 
-    } catch (e) { 
-      Alert.alert("Błąd", "Brak połączenia z serwerem globalnym."); 
-    } 
-  }; 
-
-  return ( 
-    <SafeAreaView style={styles.container}> 
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss}> 
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}> 
-          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="always"> 
-            <Text style={styles.title}>Dodaj Trening</Text> 
-
-            <View style={styles.form}> 
-              <Text style={styles.label}>Data treningu:</Text> 
-              <TouchableOpacity style={styles.input} onPress={() => setShowPicker(true)}> 
-                <Text style={{ color: '#FFF' }}>{form.date.toLocaleDateString('pl-PL')}</Text> 
-              </TouchableOpacity> 
-
-              {showPicker && ( 
-                <DateTimePicker 
-                  value={form.date} 
-                  mode="date" 
-                  display="default" 
-                  onChange={(_, d) => { setShowPicker(false); if (d) updateForm('date', d); }} 
-                /> 
-              )} 
-
-              <Text style={styles.label}>Co trenowałeś?</Text> 
-              <TextInput  
-                style={styles.input}  
-                placeholder="np. Bieganie"  
-                placeholderTextColor="#444"  
-                value={form.activity}  
-                onChangeText={(t) => { 
-                  updateForm('activity', t); 
-                  setSugs(t.length > 0 ? ACTIVITIES.filter(a => a.toLowerCase().includes(t.toLowerCase())) : []); 
-                }}  
-              /> 
-
-              {sugs.map((s, i) => ( 
-                <TouchableOpacity key={i} style={styles.sug} 
-                  onPress={() => { updateForm('activity', s); setSugs([]); Keyboard.dismiss(); }}> 
-                  <Text style={{ color: '#888' }}>{s}</Text> 
-                </TouchableOpacity> 
-              ))} 
-
-              <Text style={styles.label}>Kalorie (kcal):</Text> 
-              <TextInput style={styles.input} placeholder="0" 
-                placeholderTextColor="#444" keyboardType="numeric" value={form.calories}
-                onChangeText={t => updateForm('calories', t)} /> 
-
-              <Text style={styles.label}>Czas (min):</Text> 
-              <TextInput style={styles.input} placeholder="0" 
-                placeholderTextColor="#444" keyboardType="numeric" value={form.duration}
-                onChangeText={t => updateForm('duration', t)} /> 
-
-              <Text style={styles.label}>Notatki:</Text> 
-              <TextInput 
-                style={[styles.input, { height: 140, textAlignVertical: 'top' }]} 
-                placeholder="Opis lub wygenerowany plan przez AI..." 
-                placeholderTextColor="#444" 
-                multiline 
-                value={form.notes} 
-                onChangeText={t => updateForm('notes', t)} 
-              /> 
-
-              {/* === TUTAJ JEST NAPIS: MIĘDZY NOTATKAMI A GUZIKIEM ZAPISZ === */}
-              <TouchableOpacity 
-                style={styles.aiToggleHeader} 
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setIsAiPanelVisible(!isAiPanelVisible);
-                }}
-              >
-                <Text style={styles.aiToggleText}>
-                  {isAiPanelVisible ? "✦ Ukryj kreator AI ✦" : "✦ Brak pomysłu na trening? ✦"}
-                </Text>
-              </TouchableOpacity>
-
-              {/* POLA GENERUJĄCE TRENING - WYŚWIETLANE PO NACIŚNIĘCIU NAPISU */}
-              {isAiPanelVisible && (
-                <View style={styles.aiContainer}>
-                  <Text style={styles.aiSubtitle}>
-                    Napisz AI co chcesz poćwiczyć (np. bicepsy z hantlami, interwały biegowe, rozciąganie pleców):
-                  </Text>
-                  
-                  <TextInput
-                    style={styles.aiTextInput}
-                    placeholder="np. Trening nóg i pośladków bez sprzętu, niski stopień zaawansowania"
-                    placeholderTextColor="#555"
-                    multiline
-                    maxLength={250}
-                    value={userInput}
-                    onChangeText={setUserInput}
-                  />
-
-                  {aiLoading ? (
-                    <ActivityIndicator size="small" color="#df1b1b" style={{ marginVertical: 10 }} />
-                  ) : (
-                    <TouchableOpacity style={styles.aiGenerateButton} onPress={handleGenerateAiPlan}>
-                      <Text style={styles.aiGenerateButtonText}>🤖 GENERUJ MÓJ TRENING W CZASIE RZECZYWISTYM</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              )}
-
-              <TouchableOpacity style={styles.button} onPress={handleAdd}> 
-                <Text style={styles.buttonText}>ZAPISZ I ZOBACZ SZCZEGÓŁY</Text> 
-              </TouchableOpacity> 
-            </View> 
-            <View style={{ height: 100 }} /> 
-          </ScrollView> 
-        </KeyboardAvoidingView> 
-      </TouchableWithoutFeedback> 
-    </SafeAreaView> 
-  ); 
-} 
-
-const styles = StyleSheet.create({ 
-  container: { flex: 1, backgroundColor: '#0A0A0A' }, 
-  scrollContent: { padding: 25, paddingTop: 60 }, 
-  title: { fontSize: 28, fontWeight: 'bold', color: '#a7a7a7', textAlign: 'center', marginBottom: 50 }, 
-  form: { backgroundColor: '#161616', padding: 20, borderRadius: 25, borderWidth: 1, borderColor: '#333' }, 
-  label: { color: '#c10b0b', fontSize: 11, fontWeight: 'bold', marginBottom: 8, textTransform: 'uppercase' }, 
-  input: { backgroundColor: '#000', color: '#FFF', padding: 16, borderRadius: 12, marginBottom: 20, borderWidth: 1, borderColor: '#333', justifyContent: 'center' }, 
-  sug: { padding: 15, borderBottomWidth: 1, borderBottomColor: '#222', backgroundColor: '#111', borderRadius: 5, marginBottom: 5 }, 
-  button: { backgroundColor: '#610101', padding: 18, borderRadius: 12, alignItems: 'center', marginTop: 10 }, 
-  buttonText: { color: '#a7a7a7', fontWeight: 'bold', fontSize: 16 },
+  const handleSave = async () => {
+    const { activity, time, date, notes } = form;
   
-  // Style klikalnego nagłówka aktywującego AI
-  aiToggleHeader: {
-    paddingVertical: 10,
-    marginBottom: 15,
+    try {
+      const res = await fetch(`${API_URL}/zaplanuj`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          activity, 
+          time, 
+          date: date.toISOString().split('T')[0], 
+          notes 
+        }),
+      });
+
+      if (res.ok) {
+        Alert.alert("Sukces", "Zaplanowano!", [{ text: "OK", onPress: () => router.push('/(tabs)') }]);
+      } else {
+        Alert.alert("Błąd", "Serwer nie mógł zapisać planu.");
+      }
+    } catch (e) {
+      Alert.alert("Błąd", "Brak połączenia z serwerem globalnym.");
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+          <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={{ padding: 20 }}>
+            <Text style={styles.title}>Nowy Plan</Text>
+
+            <Text style={styles.label}>AKTYWNOŚĆ</Text>
+            <TextInput
+              style={styles.input}
+              value={form.activity}
+              onChangeText={handleType}
+              placeholder="Np. Siłownia"
+              placeholderTextColor="#444"
+            />
+
+            {sugs.map((s, i) => (
+              <TouchableOpacity key={i} style={styles.sug} onPress={() => { updateForm('activity', s); setSugs([]); Keyboard.dismiss(); }}>
+                <Text style={{ color: '#888' }}>{s}</Text>
+              </TouchableOpacity>
+            ))}
+
+            <Text style={styles.label}>DATA:</Text>
+            <TouchableOpacity style={styles.input} onPress={() => { Keyboard.dismiss(); setShowPicker(true); }}>
+              <Text style={{ color: '#FFF' }}>{form.date.toLocaleDateString('pl-PL')}</Text>
+            </TouchableOpacity>
+
+            {showPicker && (
+              <DateTimePicker
+                value={form.date}
+                mode="date"
+                display="default"
+                onChange={(_, d) => { setShowPicker(false); if (d) updateForm('date', d); }}
+              />
+            )}
+
+            <Text style={styles.label}>GODZINA:</Text>
+            <TextInput
+              style={styles.input}
+              value={form.time}
+              onChangeText={t => updateForm('time', t)}
+              placeholder="Godzina (np. 18:00)"
+              placeholderTextColor="#444"
+            />
+
+            <Text style={styles.label}>NOTATKI:</Text>
+            <TextInput
+              style={[styles.input, { height: 120, textAlignVertical: 'top' }]}
+              multiline
+              value={form.notes}
+              onChangeText={t => updateForm('notes', t)}
+              placeholder="Szczegóły treningu..."
+              placeholderTextColor="#444"
+            />
+
+            {/* === CZYSTY, MAŁY CZERWONY NAPIS KLIKALNY (BEZ RAMKI) === */}
+            <TouchableOpacity 
+              activeOpacity={0.7} 
+              style={styles.aiToggleClickable}
+              onPress={() => {
+                Keyboard.dismiss();
+                setIsAiPanelVisible(!isAiPanelVisible);
+              }}
+            >
+              <Text style={styles.aiToggleText}>
+                {isAiPanelVisible ? "✕ ukryj generator ai" : "brak pomysłu na trening?"}
+              </Text>
+            </TouchableOpacity>
+
+            {/* ZINTEGROWANY PANEL GENERATORA AI (POKAZUJE SIĘ PO KLIKNIĘCIU W NAPIS) */}
+            {isAiPanelVisible && (
+              <View style={styles.aiContainer}>
+                <Text style={styles.aiSubtitle}>
+                  Napisz, co chcesz trenować, jaki masz sprzęt lub cel:
+                </Text>
+                
+                <TextInput
+                  style={styles.aiTextInput}
+                  placeholder="np. Interwały biegowe na bieżni 30 minut albo rozciąganie pleców po pracy"
+                  placeholderTextColor="#555"
+                  multiline
+                  maxLength={250}
+                  value={userInput}
+                  onChangeText={setUserInput}
+                />
+
+                {aiLoading ? (
+                  <ActivityIndicator size="small" color="#d20e0e" style={{ marginVertical: 10 }} />
+                ) : (
+                  <TouchableOpacity style={styles.aiGenerateButton} onPress={handleGenerateAiPlan}>
+                    <Text style={styles.aiGenerateButtonText}>🤖 GENERUJ PLAN AI W CZASIE RZECZYWISTYM</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            <TouchableOpacity style={styles.btn} onPress={handleSave}>
+              <Text style={styles.btnText}>ZAPISZ</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </TouchableWithoutFeedback>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0A0A0A' },
+  title: { fontSize: 28, fontWeight: 'bold', color: '#a7a7a7', textAlign: 'center', marginBottom: 50, marginTop: 20 },
+  label: { color: '#d20e0e', fontSize: 12, fontWeight: 'bold', marginBottom: 5, marginLeft: 5 },
+  input: { backgroundColor: '#161616', padding: 18, borderRadius: 15, color: '#FFF', marginBottom: 15, borderWidth: 1, borderColor: '#333' },
+  sug: { padding: 15, borderBottomWidth: 1, borderBottomColor: '#222' },
+  btn: { backgroundColor: '#610101', padding: 20, borderRadius: 15, alignItems: 'center', marginTop: 10 },
+  btnText: { color: '#a7a7a7', fontWeight: 'bold', fontSize: 16 },
+  
+  // Style dla małego, czystego czerwonego napisu (brak ramek, brak tła)
+  aiToggleClickable: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 5
+    paddingVertical: 8,
+    marginBottom: 15,
   },
   aiToggleText: {
-    color: '#df1b1b',
+    color: '#d20e0e',
     fontSize: 14,
-    fontWeight: 'bold',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8
+    fontWeight: '500',
+    textDecorationLine: 'underline', // Dodaje lekkie podkreślenie, żeby użytkownik wiedział, że to link
   },
   
-  // Style schowanego panelu z polami do generowania na żywo
+  // Style rozwijanego bloku pomocniczego AI
   aiContainer: {
-    backgroundColor: '#140303',
-    padding: 16,
-    borderRadius: 18,
+    backgroundColor: '#130404',
+    padding: 15,
+    borderRadius: 15,
     borderWidth: 1,
-    borderColor: '#420a0a',
+    borderColor: '#3a0606',
     marginBottom: 20,
   },
-  aiSubtitle: { fontSize: 12, color: '#aaa', textAlign: 'center', marginBottom: 12, lineHeight: 16 },
-  aiTextInput: { 
-    backgroundColor: '#000', 
-    color: '#FFF', 
-    padding: 14, 
-    borderRadius: 12, 
-    borderWidth: 1, 
-    borderColor: '#262626', 
-    height: 85, 
+  aiSubtitle: { color: '#aaa', fontSize: 12, marginBottom: 10, textAlign: 'center' },
+  aiTextInput: {
+    backgroundColor: '#000',
+    color: '#FFF',
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#222',
+    height: 80,
     textAlignVertical: 'top',
     fontSize: 14,
     marginBottom: 12
   },
-  aiGenerateButton: { 
-    backgroundColor: '#3d0202', 
-    padding: 14, 
-    borderRadius: 10, 
-    alignItems: 'center', 
-    borderWidth: 1, 
-    borderColor: '#df1b1b' 
+  aiGenerateButton: {
+    backgroundColor: '#3a0606',
+    padding: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#d20e0e'
   },
   aiGenerateButtonText: { color: '#FFF', fontWeight: 'bold', fontSize: 11, letterSpacing: 0.5 }
 });
