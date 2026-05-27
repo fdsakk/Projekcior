@@ -50,7 +50,7 @@ async def generuj_plan_ai(request: Request):
 
         # Inicjalizacja najnowszego klienta Google GenAI
         # Klient automatycznie pobierze klucz API, który podasz w konfiguracji poniżej
-        client = genai.Client(api_key="TUTAJ_WKLEJ_TWÓJ_NOWY_KLUCZ_API")
+        client = genai.Client(api_key="AIzaSyBqmMExTrBc3ZfVhbr4wyDJmYphQwQRyoc")
         
         # Wywołanie najnowszego modelu Gemini zgodnie z aktualną dokumentacją Google
         response = client.models.generate_content(
