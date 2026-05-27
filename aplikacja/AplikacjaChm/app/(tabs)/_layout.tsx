@@ -41,7 +41,7 @@ export default function TabLayout() {
       />
 
       <Tabs.Screen
-        name="explore" 
+        name="add"
         options={{
           title: 'Dodaj',
           tabBarIcon: ({ color }) => <Ionicons name="add" size={24} color={color} />,
