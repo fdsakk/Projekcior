@@ -5,6 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from typing import Optional, List
 from supabase import create_client, Client
 import uvicorn
+# Import oficjalnej biblioteki Google GenAI
+from google import genai
 
 app = FastAPI()
 
@@ -13,6 +15,10 @@ SUPABASE_URL = "https://ozafroomtcguvqeehghx.supabase.co"
 SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im96YWZyb29tdGNndXZxZWVoZ2h4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc3NjMzMDQsImV4cCI6MjA5MzMzOTMwNH0.OviaGcdxTJO6M-qRhV1WHAYwbZAz-_Iv4k1NK2qUxmE"
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+# --- KONFIGURACJA GEMINI AI Z TWOIM KLUCZEM ---
+GEMINI_API_KEY = "AIzaSyDH1YFY8Q1mCanwUEhCF67f5F_D5vQ9O-I"
+ai_client = genai.Client(api_key=GEMINI_API_KEY)
 
 app.add_middleware(
     CORSMiddleware,
@@ -39,6 +45,9 @@ class Kroki(BaseModel):
     count: int
     date: str
 
+class AiRequest(BaseModel):
+    prompt: str
+
 # --- ENDPOINTY ---
 
 @app.post("/dodaj-aktywnosc")
@@ -53,7 +62,6 @@ def odbierz_trening(dane: Trening):
 @app.post("/aktualizuj-kroki")
 def aktualizuj_kroki(dane: Kroki):
     try:
-        # Używamy upsert, aby jedna data miała tylko jeden wpis z liczbą kroków
         response = supabase.table("kroki").upsert({
             "count": dane.count,
             "date": dane.date
@@ -66,17 +74,12 @@ def aktualizuj_kroki(dane: Kroki):
 @app.get("/statystyki")
 def pobierz_statystyki():
     try:
-        # 1. Pobierz treningi
         res_treningi = supabase.table("treningi").select("*").execute()
-        # 2. Pobierz kroki
         res_kroki = supabase.table("kroki").select("*").execute()
         
         tygodnie = {}
-
-        # Słownik pomocniczy do szybkiego dostępu do kroków po dacie
         kroki_dict = {item['date']: item['count'] for item in res_kroki.data}
 
-        # Przetwarzanie treningów
         for t in res_treningi.data:
             try:
                 data_obj = datetime.strptime(t['date'], '%Y-%m-%d')
@@ -86,11 +89,9 @@ def pobierz_statystyki():
                 if sort_key not in tygodnie:
                     tygodnie[sort_key] = {
                         "tydzien": f"Tydzień {iso_week} ({iso_year})",
-                        "kalorie": 0, 
-                        "czas": 0, 
-                        "ilosc": 0,
+                        "kalorie": 0, "czas": 0, "ilosc": 0,
                         "dzienne_kalorie": [0] * 7, 
-                        "dzienne_kroki": [0] * 7, # Dodane pole na kroki
+                        "dzienne_kroki": [0] * 7,
                         "raw_sort": sort_key
                     }
                 
@@ -101,15 +102,12 @@ def pobierz_statystyki():
                 tygodnie[sort_key]["dzienne_kalorie"][data_obj.weekday()] += kcal
             except: continue
 
-        # 3. Uzupełnianie kroków w tygodniach
-        # Przechodzimy przez wszystkie zapisane dni z krokami
         for data_str, count in kroki_dict.items():
             try:
                 data_obj = datetime.strptime(data_str, '%Y-%m-%d')
                 iso_year, iso_week, _ = data_obj.isocalendar()
                 sort_key = f"{iso_year}-{iso_week:02d}"
 
-                # Jeśli tydzień nie istnieje w treningach, musimy go stworzyć dla samych kroków
                 if sort_key not in tygodnie:
                     tygodnie[sort_key] = {
                         "tydzien": f"Tydzień {iso_week} ({iso_year})",
@@ -125,12 +123,10 @@ def pobierz_statystyki():
         posortowane = sorted(tygodnie.values(), key=lambda x: x['raw_sort'])
         for item in posortowane: item.pop('raw_sort', None)
         return posortowane
-
     except Exception as e:
         print(f"Błąd statystyk: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-# Pozostałe endpointy bez zmian...
 @app.get("/aktywnosci")
 def pobierz_wszystkie_aktywnosci():
     response = supabase.table("treningi").select("*").execute()
@@ -145,6 +141,28 @@ def zaplanuj_trening(dane: Plan):
 def pobierz_plany():
     response = supabase.table("plany").select("*").execute()
     return response.data
+
+# --- DYNAMICZNY ENDPOINT GENEROWANIA TRENINGÓW PRZEZ GEMINI ---
+@app.post("/generuj-plan-ai")
+def generuj_plan_ai(dane: AiRequest):
+    try:
+        system_instruction = (
+            "Jesteś profesjonalnym trenerem personalnym. Użytkownik poda Ci preferencje dotyczące "
+            "dowolnego treningu (np. siłownia, bieganie, joga, basen). Wygeneruj krótki, konkretny plan. "
+            "Dla każdego ćwiczenia lub etapu podaj parametry (np. serie, powtórzenia, czas trwania, dystans). "
+            "Formatuj odpowiedź wyłącznie od myślników, nie używaj pogrubień Markdown (bez znaków '**'). "
+            "Zacznij odpowiedź od nagłówka: '🤖 DYNAMICZNY PLAN AI:\n'"
+        )
+        
+        response = ai_client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=f"Zaplanuj aktywność: {dane.prompt}",
+            config={"system_instruction": system_instruction}
+        )
+        return {"plan": response.text}
+    except Exception as e:
+        print(f"Błąd AI Gemini: {e}")
+        raise HTTPException(status_code=500, detail=f"Błąd modułu AI: {str(e)}")
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
