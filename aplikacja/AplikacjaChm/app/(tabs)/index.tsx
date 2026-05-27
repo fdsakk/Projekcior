@@ -4,8 +4,7 @@ import { Pedometer } from 'expo-sensors';
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-const MOJE_IP = "172.20.10.13"; 
-const API_URL = `http://${MOJE_IP}:8000`;
+const API_URL = "https://projekcior.onrender.com";
 const KCAL_PER_STEP = 0.04;
 
 export default function HomeScreen() {

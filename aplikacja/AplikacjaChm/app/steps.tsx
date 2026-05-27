@@ -3,7 +3,7 @@ import { Pedometer } from 'expo-sensors';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-const MOJE_IP = "172.20.10.13";
+const API_URL = "https://projekcior.onrender.com";
 const STEP_TO_KM = 0.0007;
 const STEP_TO_KCAL = 0.04;
 const DAILY_GOAL = 10000;
@@ -17,7 +17,7 @@ export default function StepsScreen() {
   // SYNCHRONIZACJA Z BAZĄ
   const syncWithDB = async (count: number, date: Date) => {
     try {
-      await fetch(`http://${MOJE_IP}:8000/aktualizuj-kroki`, {
+      await fetch(`${API_URL}/aktualizuj-kroki`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ count, date: date.toISOString().split('T')[0] }),

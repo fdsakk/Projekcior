@@ -14,12 +14,12 @@ export default function StatsScreen() {
     daily: [0, 0, 0, 0, 0, 0, 0]
   });
 
-  const mojeIP = "172.20.10.13";
+  const API_URL = "https://projekcior.onrender.com";
 
   const fetchStats = async () => {
     try {
       setLoading(true);
-      const response = await fetch(`http://${mojeIP}:8000/statystyki`);
+      const response = await fetch(`${API_URL}/statystyki`);
       const data = await response.json();
 
       if (data && data.length > 0) {

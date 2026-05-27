@@ -14,7 +14,7 @@ import {
   View
 } from 'react-native';
 
-const MOJE_IP = "172.20.10.13";
+const API_URL = "https://projekcior.onrender.com";
 
 export default function WorkoutDetailsScreen() {
     const router = useRouter();
@@ -36,7 +36,7 @@ export default function WorkoutDetailsScreen() {
         try {
             setLoading(true);
             const endpoint = isDone === "true" ? "aktywnosci" : "pobierz-plany";
-            const response = await fetch(`http://${MOJE_IP}:8000/${endpoint}`);
+            const response = await fetch(`${API_URL}/${endpoint}`);
             const data = await response.json();
 
             if (isDone === "true") {
@@ -63,7 +63,7 @@ export default function WorkoutDetailsScreen() {
         };
 
         try {
-            const response = await fetch(`http://${MOJE_IP}:8000/dodaj-aktywnosc`, {
+            const response = await fetch(`${API_URL}/dodaj-aktywnosc`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
